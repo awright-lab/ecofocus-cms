@@ -57,6 +57,7 @@ a:not(.btn):focus-visible, button:focus-visible { outline: 2px solid #007f6c; ou
 .ef-nav-brand img { width: 168px; max-width: 100%; height: auto; }
 .ef-nav-brand p { margin: 9px 0 18px; font-size: 9px; font-weight: 650; letter-spacing: .15em; color: var(--ef-muted); }
 .ef-nav-site { display: flex; justify-content: space-between; gap: 12px; color: var(--ef-green-dark); font-size: 12px; font-weight: 600; text-decoration: none; }
+.ef-nav-site + .ef-nav-site { margin-top: 12px; }
 .ef-brand-icon { object-fit: contain; }
 .ef-brand-logo img { display: block; width: 232px; max-width: 100%; height: auto; }
 
