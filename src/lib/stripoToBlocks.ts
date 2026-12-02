@@ -64,6 +64,7 @@ export type StripoTransformResult = {
   title: string
   dek: string
   body: StripoPendingBlock[]
+  warnings: string[]
 }
 
 type ParsedToken =
@@ -125,21 +126,34 @@ const extractTitle = (rawHtml: string): string => {
   return title || 'Imported Stripo Post'
 }
 
-const parseTokens = (html: string): ParsedToken[] => {
+const parseTokens = (html: string, warnings: string[]): ParsedToken[] => {
   const tokenRegex = /<img\b[^>]*>|<a\b[^>]*>[\s\S]*?<\/a>|<p\b[^>]*>[\s\S]*?<\/p>|<h[1-6]\b[^>]*>[\s\S]*?<\/h[1-6]>/gi
   const tokens: ParsedToken[] = []
+  let skippedImages = 0
+  let nestedImages = 0
+  let missingAlt = 0
+  let skippedText = false
+  let end = 0
 
   for (const match of html.matchAll(tokenRegex)) {
     const raw = match[0]
+    if (normalizeText(html.slice(end, match.index))) skippedText = true
+    end = match.index + raw.length
     const lower = raw.toLowerCase()
 
     if (lower.startsWith('<img')) {
-      const src = (raw.match(/\bsrc\s*=\s*["']([^"']+)["']/i)?.[1] || '').trim()
-      if (!src) continue
-      const alt = normalizeText(raw.match(/\balt\s*=\s*["']([^"']*)["']/i)?.[1] || '')
-      tokens.push({ type: 'image', src, alt: alt || 'Stripo image' })
+      const src = (raw.match(/\ssrc\s*=\s*["']([^"']+)["']/i)?.[1] || '').trim()
+      if (!/^https?:\/\//i.test(src)) {
+        skippedImages++
+        continue
+      }
+      const alt = normalizeText(raw.match(/\salt\s*=\s*["']([^"']*)["']/i)?.[1] || '')
+      if (!alt) missingAlt++
+      tokens.push({ type: 'image', src, alt })
       continue
     }
+
+    nestedImages += [...raw.matchAll(/<img\b/gi)].length
 
     if (lower.startsWith('<a')) {
       const href = (raw.match(/\bhref\s*=\s*["']([^"']+)["']/i)?.[1] || '').trim()
@@ -158,6 +172,11 @@ const parseTokens = (html: string): ParsedToken[] => {
     if (value) tokens.push({ type: 'text', value })
   }
 
+  if (normalizeText(html.slice(end))) skippedText = true
+  if (skippedText) warnings.push('Some text outside supported content blocks was skipped. Compare the preview with your export.')
+  if (skippedImages) warnings.push(`Images skipped because they lack an absolute web URL: ${skippedImages}.`)
+  if (nestedImages) warnings.push(`Images skipped inside links or text blocks: ${nestedImages}.`)
+  if (missingAlt) warnings.push(`Images with missing alt text: ${missingAlt}. Add descriptive alt text in Payload.`)
   return tokens
 }
 
@@ -169,7 +188,8 @@ const toParagraphBlock = (value: string): ParagraphBlock => ({
 export const transformStripoHtml = (rawHtml: string): StripoTransformResult => {
   const html = removeEmailScaffolding(rawHtml || '')
   const title = extractTitle(rawHtml || '')
-  const tokens = parseTokens(html)
+  const warnings: string[] = []
+  const tokens = parseTokens(html, warnings)
 
   const body: StripoPendingBlock[] = []
   let expectInsightQuote = false
@@ -206,7 +226,7 @@ export const transformStripoHtml = (rawHtml: string): StripoTransformResult => {
       body.push({
         blockType: 'imageBlock',
         externalSrc: token.src,
-        alt: token.alt || 'Imported image',
+        alt: token.alt,
       })
       continue
     }
@@ -242,5 +262,5 @@ export const transformStripoHtml = (rawHtml: string): StripoTransformResult => {
   }
 
   const dek = firstParagraph ? firstParagraph.slice(0, 220) : 'Imported from Stripo.'
-  return { title, dek, body }
+  return { title, dek, body, warnings }
 }

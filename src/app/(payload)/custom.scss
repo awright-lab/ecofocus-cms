@@ -182,3 +182,30 @@ a:not(.btn):focus-visible, button:focus-visible { outline: 2px solid #007f6c; ou
 @media (prefers-reduced-motion: reduce) {
   .ef-workspace *, .ef-login-intro *, .ef-login-footer * { scroll-behavior: auto; transition: none; }
 }
+
+.ef-stripo-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 20px; align-items: start; }
+.ef-stripo h2 { margin: 0 0 16px; color: var(--ef-ink); font-size: 20px; }
+.ef-stripo h3 { color: var(--ef-ink); }
+.ef-stripo p { overflow-wrap: anywhere; }
+.ef-stripo-form { display: grid; gap: 16px; }
+.ef-stripo-form h2 { margin-bottom: 0; }
+.ef-stripo-form > label { display: grid; gap: 6px; font-weight: 600; }
+.ef-stripo-form textarea, .ef-stripo-form select, .ef-stripo-form input:not([type='checkbox']) { width: 100%; min-width: 0; padding: 10px 12px; border: 1px solid var(--ef-border); border-radius: 9px; background: #fff; color: var(--ef-ink); font: inherit; font-weight: 400; }
+.ef-stripo-form textarea { resize: vertical; font-family: monospace; }
+.ef-stripo-form fieldset { min-width: 0; margin: 0; padding: 0; border: 0; }
+.ef-stripo-form legend { margin-bottom: 8px; font-weight: 600; }
+.ef-stripo-topics, .ef-stripo-actions { display: flex; flex-wrap: wrap; gap: 10px; }
+.ef-stripo-topics label { display: flex; gap: 5px; align-items: center; padding: 5px 9px; border-radius: 9px; background: var(--ef-mint); }
+.ef-stripo .ef-button { border: 0; font: inherit; font-weight: 650; cursor: pointer; }
+.ef-stripo .ef-button:disabled { opacity: .5; cursor: default; }
+.ef-stripo-primary { background: var(--ef-green-dark); color: #fff; }
+.ef-stripo-secondary { background: var(--ef-mint); color: var(--ef-green-dark); }
+.ef-stripo-error, .ef-stripo-warnings { padding: 12px; border-radius: 9px; background: #fff5df; color: #704514; }
+.ef-stripo-blocks { display: grid; gap: 12px; list-style: none; margin: 16px 0 0; padding: 0; }
+.ef-stripo-blocks > li { padding: 14px; border: 1px solid var(--ef-border); border-radius: 9px; }
+.ef-stripo-blocks p { margin: 6px 0 0; }
+.ef-stripo-blocks img { display: block; max-width: 100%; max-height: 240px; margin-top: 8px; border-radius: 6px; object-fit: contain; }
+.ef-stripo-blocks small { display: block; }
+.ef-stripo-url { color: var(--ef-muted); overflow-wrap: anywhere; }
+.ef-stripo-result { background: var(--ef-mint); }
+@media (max-width: 900px) { .ef-stripo-grid { grid-template-columns: minmax(0, 1fr); } }

@@ -88,6 +88,7 @@ const mapAndUploadBody = async (
   const uploadedByUrl = new Map<string, number>()
   const resolved: BodyBlock[] = []
   let firstImageId: number | null = null
+  const skippedImages = new Set<string>()
 
   for (const block of blocks) {
     if (block.blockType !== 'imageBlock') {
@@ -96,16 +97,20 @@ const mapAndUploadBody = async (
     }
 
     const src = block.externalSrc
-    if (!src) continue
+    if (skippedImages.has(src)) continue
 
     let mediaId = uploadedByUrl.get(src)
     if (mediaId == null) {
       try {
         const uploaded = await uploadRemoteImage(payload, src, block.alt || 'Imported image')
-        if (uploaded == null) continue
+        if (uploaded == null) {
+          skippedImages.add(src)
+          continue
+        }
         mediaId = uploaded
         uploadedByUrl.set(src, mediaId)
       } catch {
+        skippedImages.add(src)
         continue
       }
     }
@@ -118,7 +123,7 @@ const mapAndUploadBody = async (
     })
   }
 
-  return { resolvedBody: resolved, firstImageId }
+  return { resolvedBody: resolved, firstImageId, skippedImages: skippedImages.size }
 }
 
 export const GET = async () => {
@@ -149,6 +154,7 @@ export const POST = async (request: Request) => {
   }
 
   const transformed = transformStripoHtml(body.html)
+  const title = (typeof body.title === 'string' && body.title.trim()) || transformed.title
   if (body.previewOnly) {
     const preview = transformed.body.map((block) => {
       if (block.blockType === 'paragraph') {
@@ -159,7 +165,7 @@ export const POST = async (request: Request) => {
           .trim()
         return {
           blockType: 'paragraph',
-          preview: text.slice(0, 260),
+          preview: text,
         }
       }
       if (block.blockType === 'imageBlock') {
@@ -184,13 +190,15 @@ export const POST = async (request: Request) => {
       return {
         blockType: 'ctaGroup',
         preview: block.ctas.map((cta) => `${cta.label} -> ${cta.href}`).join(' | '),
+        ctas: block.ctas,
       }
     })
 
     return Response.json({
       ok: true,
       parsed: {
-        title: transformed.title,
+        title,
+        warnings: transformed.warnings,
         dek: transformed.dek,
         blocks: preview,
         counts: {
@@ -213,8 +221,7 @@ export const POST = async (request: Request) => {
     )
   }
 
-  const { resolvedBody, firstImageId } = await mapAndUploadBody(payload, transformed.body)
-  const title = (body.title || transformed.title || 'Imported Stripo Post').trim()
+  const { resolvedBody, firstImageId, skippedImages } = await mapAndUploadBody(payload, transformed.body)
   const topics = Array.isArray(body.topics)
     ? body.topics.map((topic) => toNumericId(topic)).filter((topic): topic is number => topic != null)
     : []
@@ -240,6 +247,7 @@ export const POST = async (request: Request) => {
       slug: created.slug,
       status: created.status,
     },
+    warnings: skippedImages ? [`Image uploads that failed: ${skippedImages}. Review the imported draft.`] : [],
     counts: {
       blocks: resolvedBody.length,
       images: resolvedBody.filter((b) => (b as { blockType?: string }).blockType === 'imageBlock')

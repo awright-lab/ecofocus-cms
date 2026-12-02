@@ -1,17 +1,20 @@
 'use client'
 
-import React, { useEffect, useMemo, useState } from 'react'
+import Link from 'next/link'
+import { useEffect, useState, type FormEvent } from 'react'
 
 type Option = { id: string | number; name?: string; label?: string }
 type PreviewBlock = {
   blockType: 'paragraph' | 'imageBlock' | 'pullQuote' | 'keyTakeaways' | 'ctaGroup'
-  preview: string
+  preview?: string
+  ctas?: { label: string; href: string }[]
   alt?: string
 }
 
 type PreviewData = {
   title: string
   dek: string
+  warnings: string[]
   blocks: PreviewBlock[]
   counts: {
     total: number
@@ -23,13 +26,12 @@ type PreviewData = {
   }
 }
 
-const panelStyle: React.CSSProperties = {
-  maxWidth: 980,
-  margin: '24px auto',
-  padding: 20,
-  border: '1px solid var(--theme-elevation-150)',
-  borderRadius: 10,
-  background: 'var(--theme-elevation-0)',
+const blockLabels: Record<PreviewBlock['blockType'], string> = {
+  paragraph: 'Paragraph',
+  imageBlock: 'Image',
+  pullQuote: 'Pull quote',
+  keyTakeaways: 'Key takeaways',
+  ctaGroup: 'Calls to action',
 }
 
 export default function StripoImportPage() {
@@ -37,14 +39,13 @@ export default function StripoImportPage() {
   const [title, setTitle] = useState('')
   const [author, setAuthor] = useState('')
   const [topics, setTopics] = useState<string[]>([])
-  const [status, setStatus] = useState<'draft' | 'published'>('draft')
   const [authors, setAuthors] = useState<Option[]>([])
   const [topicOptions, setTopicOptions] = useState<Option[]>([])
   const [isLoading, setIsLoading] = useState(false)
   const [isPreviewLoading, setIsPreviewLoading] = useState(false)
-  const [result, setResult] = useState<null | { id: string | number; title: string; slug: string }>(null)
+  const [result, setResult] = useState<null | { id: string | number; title: string; warnings: string[] }>(null)
   const [preview, setPreview] = useState<PreviewData | null>(null)
-  const [previewSignature, setPreviewSignature] = useState('')
+  const [previewInput, setPreviewInput] = useState<{ html: string; title: string } | null>(null)
   const [error, setError] = useState('')
 
   useEffect(() => {
@@ -54,13 +55,14 @@ export default function StripoImportPage() {
         const res = await fetch('/api/stripo-import')
         const data = await res.json()
         if (!active) return
+        if (!res.ok) throw new Error(data?.error || 'Could not load post settings.')
         setAuthors(Array.isArray(data?.authors) ? data.authors : [])
         setTopicOptions(Array.isArray(data?.topics) ? data.topics : [])
         const firstAuthor = Array.isArray(data?.authors) ? data.authors[0]?.id : ''
         if (firstAuthor) setAuthor(String(firstAuthor))
-      } catch {
+      } catch (error) {
         if (!active) return
-        setError('Failed to load authors/topics.')
+        setError(error instanceof Error ? error.message : 'Could not load post settings.')
       }
     })()
     return () => {
@@ -68,14 +70,14 @@ export default function StripoImportPage() {
     }
   }, [])
 
-  const htmlSignature = useMemo(() => `${html.length}:${html.slice(0, 120)}`, [html])
-  const canSubmit = useMemo(
-    () => html.trim().length > 0 && !isLoading && previewSignature === htmlSignature,
-    [html, isLoading, previewSignature, htmlSignature],
-  )
+  const busy = isLoading || isPreviewLoading
+  const previewIsCurrent = Boolean(preview && previewInput?.html === html && previewInput?.title === title)
+  const canSubmit = previewIsCurrent && Boolean(preview?.blocks.length && author) && !busy
 
   const onPreview = async () => {
-    if (!html.trim()) return
+    if (!html.trim() || busy) return
+    setPreview(null)
+    setPreviewInput(null)
     setIsPreviewLoading(true)
     setError('')
     setResult(null)
@@ -96,7 +98,7 @@ export default function StripoImportPage() {
         return
       }
       setPreview(data.parsed as PreviewData)
-      setPreviewSignature(htmlSignature)
+      setPreviewInput({ html, title })
     } catch {
       setError('Preview failed. Check server logs for details.')
       setPreview(null)
@@ -105,7 +107,7 @@ export default function StripoImportPage() {
     }
   }
 
-  const onSubmit = async (event: React.FormEvent) => {
+  const onSubmit = async (event: FormEvent) => {
     event.preventDefault()
     if (!canSubmit) return
 
@@ -121,7 +123,7 @@ export default function StripoImportPage() {
           title: title || undefined,
           author: author || undefined,
           topics,
-          status,
+          status: 'draft',
         }),
       })
       const data = await res.json()
@@ -132,9 +134,12 @@ export default function StripoImportPage() {
       setResult({
         id: data.post.id,
         title: data.post.title,
-        slug: data.post.slug,
+        warnings: data.warnings ?? [],
       })
       setHtml('')
+      setTitle('')
+      setPreview(null)
+      setPreviewInput(null)
     } catch {
       setError('Import failed. Check server logs for details.')
     } finally {
@@ -143,135 +148,101 @@ export default function StripoImportPage() {
   }
 
   return (
-    <div style={panelStyle}>
-      <h1 style={{ marginTop: 0 }}>Stripo HTML Import</h1>
-      <p style={{ color: 'var(--theme-elevation-700)' }}>
-        Paste Stripo export HTML and create a Payload post using your existing content blocks.
-      </p>
+    <main className="ef-workspace ef-stripo">
+      <header className="ef-workspace-hero">
+        <div>
+          <p className="ef-eyebrow">Website content</p>
+          <h1>Import Stripo HTML</h1>
+          <p>Preview how your newsletter converts to a post, then create a draft to edit or schedule.</p>
+        </div>
+        <Link className="ef-hero-site" href="/admin/collections/posts">Back to Posts <span aria-hidden="true">↗</span></Link>
+      </header>
 
-      <form onSubmit={onSubmit} style={{ display: 'grid', gap: 14 }}>
-        <label style={{ display: 'grid', gap: 6 }}>
-          <span>Title override (optional)</span>
-          <input value={title} onChange={(e) => setTitle(e.target.value)} />
-        </label>
+      {result && <section className="ef-panel ef-stripo-result" aria-label="Imported draft">
+        <p role="status">Draft created: <strong>{result.title}</strong></p>
+        {result.warnings.length > 0 && <ul>{result.warnings.map(warning => <li key={warning}>{warning}</li>)}</ul>}
+        <Link className="ef-button ef-stripo-primary" href={`/admin/collections/posts/${result.id}`}>Open draft in Payload <span aria-hidden="true">↗</span></Link>
+      </section>}
 
-        <label style={{ display: 'grid', gap: 6 }}>
-          <span>Author</span>
-          <select value={author} onChange={(e) => setAuthor(e.target.value)}>
-            {authors.map((item) => (
-              <option key={String(item.id)} value={String(item.id)}>
-                {item.name || item.label || item.id}
-              </option>
-            ))}
-          </select>
-        </label>
-
-        <label style={{ display: 'grid', gap: 6 }}>
-          <span>Topics (optional)</span>
-          <select
-            multiple
-            value={topics}
-            onChange={(event) => {
-              const next: string[] = []
-              for (const option of Array.from(event.currentTarget.selectedOptions)) {
-                next.push(option.value)
-              }
-              setTopics(next)
-            }}
-            style={{ minHeight: 120 }}
-          >
-            {topicOptions.map((item) => (
-              <option key={String(item.id)} value={String(item.id)}>
-                {item.label || item.name || item.id}
-              </option>
-            ))}
-          </select>
-        </label>
-
-        <label style={{ display: 'grid', gap: 6 }}>
-          <span>Status</span>
-          <select value={status} onChange={(e) => setStatus(e.target.value as 'draft' | 'published')}>
-            <option value="draft">Draft</option>
-            <option value="published">Published</option>
-          </select>
-        </label>
-
-        <label style={{ display: 'grid', gap: 6 }}>
-          <span>Stripo HTML</span>
-          <textarea
-            value={html}
-            onChange={(e) => setHtml(e.target.value)}
-            rows={18}
-            placeholder="Paste full Stripo HTML export..."
-            style={{ fontFamily: 'monospace' }}
-          />
-        </label>
-
-        <button type="submit" disabled={!canSubmit}>
-          {isLoading ? 'Importing...' : 'Import Stripo HTML'}
-        </button>
-        <button type="button" onClick={onPreview} disabled={!html.trim() || isPreviewLoading || isLoading}>
-          {isPreviewLoading ? 'Parsing Preview...' : 'Preview Parsed Blocks'}
-        </button>
-        {previewSignature !== htmlSignature ? (
-          <p style={{ margin: 0, color: 'var(--theme-warning-700)' }}>
-            HTML changed since last preview. Run preview again before importing.
-          </p>
-        ) : null}
-      </form>
-
-      {error ? (
-        <p style={{ color: '#b42318', marginTop: 14 }}>{error}</p>
-      ) : null}
-
-      {preview ? (
-        <div style={{ marginTop: 18, borderTop: '1px solid var(--theme-elevation-150)', paddingTop: 16 }}>
-          <h2 style={{ marginTop: 0 }}>Parsed Preview</h2>
-          <p style={{ margin: '0 0 10px' }}>
-            <strong>Title:</strong> {preview.title}
-          </p>
-          <p style={{ margin: '0 0 12px' }}>
-            <strong>Dek:</strong> {preview.dek}
-          </p>
-          <p style={{ margin: '0 0 12px' }}>
-            <strong>Counts:</strong> {preview.counts.total} total, {preview.counts.paragraphs} paragraphs,{' '}
-            {preview.counts.images} images, {preview.counts.pullQuotes} pull quotes,{' '}
-            {preview.counts.keyTakeaways} key takeaways, {preview.counts.ctaGroups} CTA groups
-          </p>
-
-          <div style={{ display: 'grid', gap: 10 }}>
-            {preview.blocks.map((block, index) => (
-              <div
-                key={`${block.blockType}-${index}`}
-                style={{
-                  border: '1px solid var(--theme-elevation-150)',
-                  borderRadius: 8,
-                  padding: 10,
-                  background: 'var(--theme-elevation-50)',
-                }}
-              >
-                <p style={{ margin: 0, fontWeight: 600 }}>{index + 1}. {block.blockType}</p>
-                <p style={{ margin: '6px 0 0' }}>{block.preview || '(empty)'}</p>
-                {block.alt ? <p style={{ margin: '4px 0 0' }}><strong>alt:</strong> {block.alt}</p> : null}
-              </div>
-            ))}
+      <div className="ef-stripo-grid">
+        <form className="ef-panel ef-stripo-form" onSubmit={onSubmit}>
+          <h2>Source and post details</h2>
+          <label>
+            Stripo HTML
+            <textarea value={html} onChange={event => setHtml(event.target.value)} rows={12} disabled={isLoading}
+              placeholder="Paste the full HTML export from Stripo" spellCheck={false} />
+          </label>
+          <label>
+            Title override (optional)
+            <input value={title} onChange={event => setTitle(event.target.value)} disabled={isLoading} />
+          </label>
+          <label>
+            Author
+            <select value={author} onChange={event => setAuthor(event.target.value)} disabled={isLoading}>
+              <option value="">Select an author</option>
+              {authors.map(item => <option key={item.id} value={item.id}>{item.name || item.id}</option>)}
+            </select>
+          </label>
+          {topicOptions.length > 0 && <fieldset disabled={isLoading}>
+            <legend>Topics (optional)</legend>
+            <div className="ef-stripo-topics">
+              {topicOptions.map(item => {
+                const id = String(item.id)
+                return <label key={id}>
+                  <input type="checkbox" checked={topics.includes(id)} onChange={event =>
+                    setTopics(current => event.target.checked ? [...current, id] : current.filter(topic => topic !== id))
+                  } />
+                  {item.label || item.id}
+                </label>
+              })}
+            </div>
+          </fieldset>}
+          {error && <p className="ef-stripo-error" role="alert">{error}</p>}
+          {preview && !previewIsCurrent && <p role="status">HTML or title changed. Preview the conversion again.</p>}
+          <div className="ef-stripo-actions">
+            <button className={`ef-button ${previewIsCurrent ? 'ef-stripo-secondary' : 'ef-stripo-primary'}`}
+              type="button" onClick={onPreview} disabled={!html.trim() || busy}>
+              {isPreviewLoading ? 'Converting…' : 'Preview conversion'}
+            </button>
+            <button type="submit" className="ef-button ef-stripo-primary" disabled={!canSubmit}>
+              {isLoading ? 'Creating draft…' : 'Create draft'}
+            </button>
           </div>
-        </div>
-      ) : null}
+        </form>
 
-      {result ? (
-        <div style={{ marginTop: 14 }}>
-          <p style={{ margin: 0 }}>
-            Imported post: <strong>{result.title}</strong>
-          </p>
-          <p style={{ margin: '6px 0 0' }}>
-            <a href={`/admin/collections/posts/${result.id}`}>Open in admin</a> |{' '}
-            <a href={`/posts/${result.slug}`} target="_blank" rel="noreferrer">
-              Open frontend
-            </a>
-          </p>
-        </div>
-      ) : null}
-    </div>
+        <section className="ef-panel ef-stripo-preview" aria-label="Conversion preview" aria-busy={isPreviewLoading}>
+          <h2>Conversion preview</h2>
+          {!previewIsCurrent || !preview ? <p>Preview your export to review what will appear in the draft.</p> : (
+            <>
+              <h3>{preview.title}</h3>
+              <p>{preview.dek}</p>
+              <p>{preview.blocks.length} converted {preview.blocks.length === 1 ? 'block' : 'blocks'}</p>
+              {preview.blocks.length === 0 && <p role="status">No supported content was found in this export.</p>}
+              {preview.warnings.length > 0 && <div className="ef-stripo-warnings">
+                <h3>Review before importing</h3>
+                <ul>{preview.warnings.map(warning => <li key={warning}>{warning}</li>)}</ul>
+              </div>}
+              <ol className="ef-stripo-blocks">
+                {preview.blocks.map((block, index) => (
+                  <li key={index}>
+                    <strong>{blockLabels[block.blockType]}</strong>
+                    {block.blockType === 'imageBlock' && block.preview && /^https?:\/\//i.test(block.preview) ? (
+                      <>
+                        {/* eslint-disable-next-line @next/next/no-img-element */}
+                        <img src={block.preview} alt={block.alt || ''} loading="lazy" referrerPolicy="no-referrer" />
+                        {!block.alt && <p>Alt text missing</p>}
+                        <p className="ef-stripo-url">{block.preview}</p>
+                      </>
+                    ) : block.ctas ? (
+                      <ul>{block.ctas.map((cta, i) => <li key={i}><span>{cta.label}</span><small className="ef-stripo-url">{cta.href}</small></li>)}</ul>
+                    ) : <p>{block.preview}</p>}
+                  </li>
+                ))}
+              </ol>
+            </>
+          )}
+        </section>
+      </div>
+    </main>
   )
 }
