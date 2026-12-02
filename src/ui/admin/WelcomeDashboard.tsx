@@ -46,7 +46,13 @@ export default async function WelcomeDashboard({ payload, permissions, user }: P
       </div>
     </header>
     <section className="ef-stats" aria-label="Workspace at a glance">{stats.filter(stat => canRead(stat.slug)).map(stat => <Link key={stat.slug} className="ef-stat" href={`/admin/collections/${stat.slug}`}><span>{stat.label}</span><strong>{stat.value === null ? '—' : stat.value.toLocaleString('en-US')}</strong><small>{stat.value === null ? 'Open collection to check availability' : 'Open collection'} <span aria-hidden="true">↗</span></small></Link>)}</section>
-    <div className="ef-section-heading"><div><p className="ef-eyebrow">MAKE YOUR NEXT MOVE</p><h2>What are you working on?</h2></div>{canCreate('posts') && <Link className="ef-text-link" href="/admin/collections/posts/create">Create an article <span aria-hidden="true">↗</span></Link>}</div>
+    <div className="ef-section-heading">
+      <div><p className="ef-eyebrow">MAKE YOUR NEXT MOVE</p><h2>What are you working on?</h2></div>
+      {canCreate('posts') && <div className="ef-article-actions">
+        <Link className="ef-text-link" href="/admin/collections/posts/create">Create an article <span aria-hidden="true">↗</span></Link>
+        <Link className="ef-text-link" href="/admin/stripo-import">Import Stripo HTML <span aria-hidden="true">↗</span></Link>
+      </div>}
+    </div>
     <section className="ef-task-grid" aria-label="Workspace tools">{groups.map(group => {
       const links = group.links.filter(link => canRead(link.slug))
       if (!links.length) return null
@@ -57,6 +63,5 @@ export default async function WelcomeDashboard({ payload, permissions, user }: P
       {recentOrders === null ? <p>Orders are temporarily unavailable. Open Report Orders to try again.</p> : recentOrders.length ? <ul className="ef-recent-orders">{recentOrders.map(order => <li key={order.id}><Link href={`/admin/collections/report-orders/${order.id}`}><span><strong>{order.buyerName || order.buyerEmail || order.orderReference}</strong><small>{order.reportsSummary}</small></span><span className="ef-order-total">{order.paidTotal}<small>{order.paymentStatus === 'partially_refunded' ? 'Partially refunded' : order.paymentStatus === 'refunded' ? 'Refunded' : 'Paid'}</small></span></Link></li>)}</ul> : <div className="ef-empty"><h3>Your report orders will appear here.</h3><p>Confirmed purchases are added automatically after payment.</p></div>}
     </section>}
     {homepage.some(link => canRead(link.slug)) && <section className="ef-panel" aria-labelledby="ef-homepage-heading"><div className="ef-section-heading"><div><p className="ef-eyebrow">YOUR FRONT DOOR</p><h2 id="ef-homepage-heading">Homepage sections</h2></div></div><div className="ef-homepage-links">{homepage.filter(link => canRead(link.slug)).map(link => <Link key={link.slug} href={`/admin/collections/${link.slug}`}>{link.label}<span aria-hidden="true">↗</span></Link>)}</div></section>}
-    {canCreate('posts') && <div className="ef-workspace-footer"><p>Working with a newsletter template?</p><Link href="/admin/stripo-import">Import Stripo HTML <span aria-hidden="true">↗</span></Link></div>}
   </div>
 }
